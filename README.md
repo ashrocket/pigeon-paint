@@ -12,6 +12,8 @@ paintbrush that paints for you.
 > The secret to drawing well on the scratchpad is using the **macOS** Roost
 > app instead of the iOS app — a mouse beats a thumb.
 
+Source: **https://github.com/ashrocket/roostpaint**
+
 ## Quick start (macOS)
 
 ```bash
