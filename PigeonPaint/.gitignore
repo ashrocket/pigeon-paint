@@ -1,0 +1,5 @@
+.build/
+*.o
+*.png
+*.xcuserdata
+.DS_Store

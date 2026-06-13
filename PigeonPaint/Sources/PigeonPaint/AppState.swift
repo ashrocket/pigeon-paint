@@ -1,0 +1,199 @@
+import SwiftUI
+import AppKit
+import UniformTypeIdentifiers
+
+@MainActor
+final class AppState: ObservableObject {
+
+    // MARK: - Saved drawing
+
+    @Published var strokes: [Stroke] = []
+    private var undoGroups: [Int] = []          // stroke-count per logical action
+    private var redoStack: [[Stroke]] = []       // each entry = one undone group
+
+    // MARK: - Tool state
+
+    @Published var tool: DrawingTool = .pencil
+    @Published var color: PaintColor = .black
+    @Published var strokeMode: Stroke.Mode = .thick
+    @Published var fillEnabled: Bool = false
+
+    // MARK: - Live drawing (updated during drag gesture)
+
+    @Published var livePoints: [CGPoint] = []   // pencil / eraser in-progress
+    @Published var shapeStart: CGPoint? = nil   // shape tools
+    @Published var shapeCurrent: CGPoint? = nil // shape tools — constrained end
+
+    // MARK: - File
+
+    @Published var currentURL: URL? = nil
+    @Published var isDirty: Bool = false
+
+    var windowTitle: String {
+        let name = currentURL?.lastPathComponent ?? "Untitled.rpaint.json"
+        return isDirty ? "• \(name)" : name
+    }
+
+    // MARK: - Live drawing lifecycle
+
+    func beginLive(at pt: CGPoint) {
+        switch tool {
+        case .pencil, .eraser:
+            livePoints = [pt]
+        case .line, .rect, .ellipse:
+            shapeStart   = pt
+            shapeCurrent = pt
+        }
+    }
+
+    func updateLive(to pt: CGPoint, shift: Bool) {
+        switch tool {
+        case .pencil, .eraser:
+            livePoints.append(pt)
+        case .line, .rect, .ellipse:
+            shapeCurrent = shift && shapeStart != nil
+                ? applyConstraint(start: shapeStart!, end: pt, tool: tool)
+                : pt
+        }
+    }
+
+    func commitLive() {
+        defer {
+            livePoints   = []
+            shapeStart   = nil
+            shapeCurrent = nil
+        }
+
+        let c = tool == .eraser ? PaintColor.white  : color
+        let m = tool == .eraser ? Stroke.Mode.thick : strokeMode
+        var newStrokes: [Stroke] = []
+
+        switch tool {
+        case .pencil, .eraser:
+            guard !livePoints.isEmpty else { return }
+            newStrokes.append(Stroke(color: c, mode: m,
+                                     points: livePoints.map { normalize($0) }))
+
+        case .line:
+            guard let s = shapeStart, let e = shapeCurrent else { return }
+            newStrokes.append(Stroke(color: c, mode: m,
+                                     points: [normalize(s), normalize(e)]))
+
+        case .rect:
+            guard let s = shapeStart, let e = shapeCurrent else { return }
+            let outline = [s, CGPoint(x: e.x, y: s.y), e,
+                           CGPoint(x: s.x, y: e.y), s]
+            newStrokes.append(Stroke(color: c, mode: m,
+                                     points: outline.map { normalize($0) }))
+            if fillEnabled {
+                for line in scribbleFillRect(x0: s.x, y0: s.y, x1: e.x, y1: e.y,
+                                              spacing: THIN_PX) {
+                    newStrokes.append(Stroke(color: c, mode: .thin,
+                                             points: line.map { normalize($0) }))
+                }
+            }
+
+        case .ellipse:
+            guard let s = shapeStart, let e = shapeCurrent else { return }
+            let pts = ellipsePoints(x0: s.x, y0: s.y, x1: e.x, y1: e.y)
+            newStrokes.append(Stroke(color: c, mode: m,
+                                     points: pts.map { normalize($0) }))
+            if fillEnabled {
+                for line in scribbleFillEllipse(x0: s.x, y0: s.y, x1: e.x, y1: e.y,
+                                                 spacing: THIN_PX) {
+                    newStrokes.append(Stroke(color: c, mode: .thin,
+                                             points: line.map { normalize($0) }))
+                }
+            }
+        }
+
+        guard !newStrokes.isEmpty else { return }
+        if !redoStack.isEmpty { redoStack = [] }
+        strokes.append(contentsOf: newStrokes)
+        undoGroups.append(newStrokes.count)
+        isDirty = true
+    }
+
+    // MARK: - Undo / Redo
+
+    var canUndo: Bool { !undoGroups.isEmpty }
+    var canRedo: Bool { !redoStack.isEmpty }
+
+    func undo() {
+        guard let count = undoGroups.popLast() else { return }
+        let removed = Array(strokes.suffix(count))
+        strokes.removeLast(count)
+        redoStack.append(removed)
+        isDirty = true
+    }
+
+    func redo() {
+        guard let group = redoStack.popLast() else { return }
+        strokes.append(contentsOf: group)
+        undoGroups.append(group.count)
+        isDirty = true
+    }
+
+    func clearAll() {
+        strokes     = []
+        undoGroups  = []
+        redoStack   = []
+        isDirty     = true
+    }
+
+    // MARK: - File I/O
+
+    func open() {
+        let panel = NSOpenPanel()
+        panel.title = "Open .rpaint.json"
+        panel.allowedContentTypes = [.json]
+        panel.canChooseDirectories = false
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            let loaded = try loadStrokes(from: url)
+            strokes     = loaded
+            undoGroups  = loaded.isEmpty ? [] : [loaded.count]
+            redoStack   = []
+            currentURL  = url
+            isDirty     = false
+        } catch {
+            NSAlert(error: error).runModal()
+        }
+    }
+
+    func save() {
+        if let url = currentURL { saveTo(url) } else { saveAs() }
+    }
+
+    func saveAs() {
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = currentURL?.lastPathComponent ?? "art.rpaint.json"
+        panel.allowedContentTypes = [.json]
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        saveTo(url)
+    }
+
+    private func saveTo(_ url: URL) {
+        do {
+            try saveStrokes(strokes, to: url)
+            currentURL = url
+            isDirty    = false
+        } catch {
+            NSAlert(error: error).runModal()
+        }
+    }
+
+    func exportPNG() {
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = (currentURL?.deletingPathExtension()
+            .lastPathComponent ?? "art") + ".png"
+        panel.allowedContentTypes = [.png]
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            let data = renderToPNG(strokes: strokes, size: CANVAS_SIZE)
+            try data.write(to: url)
+        } catch {
+            NSAlert(error: error).runModal()
+        }
+    }
+}

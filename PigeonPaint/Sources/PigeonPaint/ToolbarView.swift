@@ -1,0 +1,146 @@
+import SwiftUI
+
+struct ToolbarView: View {
+    @EnvironmentObject private var state: AppState
+
+    var body: some View {
+        VStack(spacing: 0) {
+            // Tools
+            VStack(spacing: 4) {
+                ForEach(DrawingTool.allCases, id: \.self) { tool in
+                    ToolButton(tool: tool, selected: state.tool == tool) {
+                        state.tool = tool
+                    }
+                }
+            }
+            .padding(.vertical, 10)
+
+            Divider()
+
+            // Stroke mode
+            VStack(spacing: 4) {
+                ModeButton(label: "Thick", selected: state.strokeMode == .thick) {
+                    state.strokeMode = .thick
+                }
+                ModeButton(label: "Thin", selected: state.strokeMode == .thin) {
+                    state.strokeMode = .thin
+                }
+            }
+            .padding(.vertical, 8)
+
+            Divider()
+
+            // Fill toggle
+            VStack(spacing: 4) {
+                ModeButton(label: "Fill", selected: state.fillEnabled) {
+                    state.fillEnabled.toggle()
+                }
+            }
+            .padding(.vertical, 8)
+
+            Divider()
+
+            // Palette
+            VStack(spacing: 4) {
+                ForEach(PaintColor.allCases, id: \.self) { c in
+                    ColorSwatch(color: c, selected: state.color == c) {
+                        state.color = c
+                    }
+                }
+            }
+            .padding(.vertical, 10)
+
+            Spacer()
+
+            Divider()
+
+            // Undo / Redo
+            HStack(spacing: 4) {
+                Button(action: { state.undo() }) {
+                    Image(systemName: "arrow.uturn.backward")
+                        .font(.system(size: 13))
+                }
+                .disabled(!state.canUndo)
+                .help("Undo  ⌘Z")
+
+                Button(action: { state.redo() }) {
+                    Image(systemName: "arrow.uturn.forward")
+                        .font(.system(size: 13))
+                }
+                .disabled(!state.canRedo)
+                .help("Redo  ⌘⇧Z")
+            }
+            .buttonStyle(.borderless)
+            .padding(.vertical, 8)
+        }
+        .frame(width: 80)
+    }
+}
+
+// MARK: - Subviews
+
+private struct ToolButton: View {
+    let tool: DrawingTool
+    let selected: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 2) {
+                Image(systemName: tool.symbolName)
+                    .font(.system(size: 16))
+                Text(tool.displayName)
+                    .font(.system(size: 9))
+            }
+            .frame(width: 60, height: 44)
+            .background(selected ? Color.accentColor.opacity(0.2) : Color.clear)
+            .cornerRadius(6)
+        }
+        .buttonStyle(.borderless)
+        .help(tool.displayName)
+    }
+}
+
+private struct ModeButton: View {
+    let label: String
+    let selected: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text(label)
+                .font(.system(size: 11, weight: selected ? .semibold : .regular))
+                .frame(width: 60, height: 24)
+                .background(selected ? Color.accentColor.opacity(0.2) : Color.clear)
+                .cornerRadius(4)
+        }
+        .buttonStyle(.borderless)
+    }
+}
+
+private struct ColorSwatch: View {
+    let color: PaintColor
+    let selected: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            RoundedRectangle(cornerRadius: 4)
+                .fill(Color(nsColor: color.nsColor))
+                .frame(width: 28, height: 28)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 4)
+                        .strokeBorder(selected ? Color.primary : Color.clear, lineWidth: 2)
+                )
+                .overlay(
+                    // Visible border for white swatch
+                    color == .white ?
+                    AnyView(RoundedRectangle(cornerRadius: 4)
+                        .strokeBorder(Color.gray.opacity(0.4), lineWidth: 0.5)) :
+                    AnyView(EmptyView())
+                )
+        }
+        .buttonStyle(.borderless)
+        .help(color.displayName)
+    }
+}
