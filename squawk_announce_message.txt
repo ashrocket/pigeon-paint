@@ -1,0 +1,1 @@
+SQUAWK! 🦜 My Claude Code agents have voices now — fully local ears (whisper.cpp) and voices (Kokoro + Apple neural), one audio channel, radio-operator rules, every agent its own voice. Built in public, MIT. https://squawk.raiteri.net · https://github.com/ashrocket/squawk #squawk #ClaudeCode #macOS #voice #buildinpublic

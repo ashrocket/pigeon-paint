@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""RoostPaint — MS Paint-style controller for the Roost scratchpad.
+"""Pigeon Paint — MS Paint-style controller for the Roost scratchpad.
 
 Draw here with real tools (pencil, line, rectangle, ellipse, eraser, undo)
 using the exact Roost palette, then replay your drawing onto the actual
@@ -26,7 +26,7 @@ THICK, THIN = 14, 5  # stroke widths at SIZE resolution
 class RoostPaint:
     def __init__(self, root):
         self.root = root
-        root.title("RoostPaint — Roost scratchpad controller")
+        root.title("Pigeon Paint — Roost scratchpad controller")
         self.color, self.mode, self.tool = "black", "thick", "pencil"
         self.strokes = []      # [(color, mode, [(u,v)...]), ...] normalized
         self.current = None
