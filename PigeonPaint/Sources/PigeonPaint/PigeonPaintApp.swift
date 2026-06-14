@@ -8,11 +8,7 @@ struct PigeonPaintApp: App {
 
     var body: some Scene {
         WindowGroup {
-            ContentView()
-                .environmentObject(state)
-                .frame(minWidth: 780, minHeight: 560)
-                .navigationTitle(state.windowTitle)
-                .onAppear { delegate.state = state }
+            DocumentWindowContent(state: state, delegate: delegate)
         }
         .commands {
             // File — replace default New so Cmd+N doesn't open a second window
@@ -37,6 +33,26 @@ struct PigeonPaintApp: App {
                 Divider()
                 Button("Clear Canvas") { state.clearAll() }
             }
+        }
+    }
+}
+
+// MARK: - Window wrapper (applies proxy icon only when a file is open)
+
+private struct DocumentWindowContent: View {
+    @ObservedObject var state: AppState
+    var delegate: AppDelegate
+
+    var body: some View {
+        let base = ContentView()
+            .environmentObject(state)
+            .frame(minWidth: 780, minHeight: 560)
+            .navigationTitle(state.windowTitle)
+            .onAppear { delegate.state = state }
+        if let url = state.currentURL {
+            base.navigationDocument(url)
+        } else {
+            base
         }
     }
 }

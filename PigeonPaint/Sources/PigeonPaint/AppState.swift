@@ -194,6 +194,7 @@ final class AppState: ObservableObject {
             redoStack  = []
             currentURL = url
             isDirty    = false
+            NSDocumentController.shared.noteNewRecentDocumentURL(url)
         } catch {
             NSAlert(error: error).runModal()
         }
@@ -216,6 +217,7 @@ final class AppState: ObservableObject {
             try saveStrokes(strokes, to: url)
             currentURL = url
             isDirty    = false
+            NSDocumentController.shared.noteNewRecentDocumentURL(url)
         } catch {
             NSAlert(error: error).runModal()
         }
