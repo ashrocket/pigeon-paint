@@ -73,6 +73,8 @@ struct DrawingCanvasView: View {
     // Magnification anchor (reset to nil when gesture ends)
     @GestureState private var magnifyBase: (scale: CGFloat, offset: CGPoint)? = nil
 
+    @FocusState private var isFocused: Bool
+
     private enum DragMode { case idle, drawing, panning }
     private let cf = CANVAS_F
 
@@ -265,9 +267,10 @@ struct DrawingCanvasView: View {
                     y: (geo.size.height - CANVAS_F * viewport.scale) / 2
                 )
                 scrollBridge.start(viewport: viewport)
+                isFocused = true
             }
             .onDisappear { scrollBridge.stop() }
-            // Keyboard zoom (view must be focusable)
+            // Keyboard zoom
             .onKeyPress("=") { viewport.applyZoom(factor: 1.25); return .handled }
             .onKeyPress("+") { viewport.applyZoom(factor: 1.25); return .handled }
             .onKeyPress("-") { viewport.applyZoom(factor: 0.8);  return .handled }
@@ -280,8 +283,16 @@ struct DrawingCanvasView: View {
                 )
                 return .handled
             }
+            // Tool shortcuts
+            .onKeyPress("p") { state.tool = .pencil;  return .handled }
+            .onKeyPress("l") { state.tool = .line;    return .handled }
+            .onKeyPress("r") { state.tool = .rect;    return .handled }
+            .onKeyPress("o") { state.tool = .ellipse; return .handled }
+            .onKeyPress("e") { state.tool = .eraser;  return .handled }
+            .onKeyPress("f") { state.fillEnabled.toggle(); return .handled }
         }
         .focusable()
+        .focused($isFocused)
         .background(Color(nsColor: .underPageBackgroundColor))
     }
 }

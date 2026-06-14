@@ -31,11 +31,13 @@ struct ToolbarView: View {
 
                 Divider()
 
-                // Fill toggle
+                // Fill toggle (only applies to rect/ellipse)
+                let fillApplicable = state.tool == .rect || state.tool == .ellipse
                 ModeButton(label: state.fillEnabled ? "Fill ✓" : "Fill",
-                           selected: state.fillEnabled) {
+                           selected: state.fillEnabled && fillApplicable) {
                     state.fillEnabled.toggle()
                 }
+                .opacity(fillApplicable ? 1 : 0.35)
                 .padding(.vertical, 6)
 
                 Divider()
