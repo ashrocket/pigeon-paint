@@ -270,27 +270,27 @@ struct DrawingCanvasView: View {
                 isFocused = true
             }
             .onDisappear { scrollBridge.stop() }
-            // Keyboard zoom
-            .onKeyPress("=") { viewport.applyZoom(factor: 1.25); return .handled }
-            .onKeyPress("+") { viewport.applyZoom(factor: 1.25); return .handled }
-            .onKeyPress("-") { viewport.applyZoom(factor: 0.8);  return .handled }
-            .onKeyPress("0") {
-                let s = min(viewport.size.width - 32, viewport.size.height - 32) / CANVAS_F
-                viewport.scale  = max(0.25, min(8.0, s))
-                viewport.offset = CGPoint(
-                    x: (viewport.size.width  - CANVAS_F * viewport.scale) / 2,
-                    y: (viewport.size.height - CANVAS_F * viewport.scale) / 2
-                )
-                return .handled
-            }
-            // Tool shortcuts
-            .onKeyPress("p") { state.tool = .pencil;  return .handled }
-            .onKeyPress("l") { state.tool = .line;    return .handled }
-            .onKeyPress("r") { state.tool = .rect;    return .handled }
-            .onKeyPress("o") { state.tool = .ellipse; return .handled }
-            .onKeyPress("e") { state.tool = .eraser;  return .handled }
-            .onKeyPress("f") { state.fillEnabled.toggle(); return .handled }
         }
+        // Key handlers at the focusable GeometryReader level (not inside the Canvas child)
+        // so they receive events when this view is focused.
+        .onKeyPress("=") { viewport.applyZoom(factor: 1.25); return .handled }
+        .onKeyPress("+") { viewport.applyZoom(factor: 1.25); return .handled }
+        .onKeyPress("-") { viewport.applyZoom(factor: 0.8);  return .handled }
+        .onKeyPress("0") {
+            let s = min(viewport.size.width - 32, viewport.size.height - 32) / CANVAS_F
+            viewport.scale  = max(0.25, min(8.0, s))
+            viewport.offset = CGPoint(
+                x: (viewport.size.width  - CANVAS_F * viewport.scale) / 2,
+                y: (viewport.size.height - CANVAS_F * viewport.scale) / 2
+            )
+            return .handled
+        }
+        .onKeyPress("p") { state.tool = .pencil;  return .handled }
+        .onKeyPress("l") { state.tool = .line;    return .handled }
+        .onKeyPress("r") { state.tool = .rect;    return .handled }
+        .onKeyPress("o") { state.tool = .ellipse; return .handled }
+        .onKeyPress("e") { state.tool = .eraser;  return .handled }
+        .onKeyPress("f") { state.fillEnabled.toggle(); return .handled }
         .focusable()
         .focused($isFocused)
         .background(Color(nsColor: .underPageBackgroundColor))
