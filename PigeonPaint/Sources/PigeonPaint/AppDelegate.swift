@@ -18,7 +18,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         switch alert.runModal() {
         case .alertFirstButtonReturn:   // Save
             state.save()
-            return .terminateNow
+            // If save was cancelled (e.g. user dismissed Save As panel), stay open
+            return state.isDirty ? .terminateCancel : .terminateNow
         case .alertSecondButtonReturn:  // Don't Save
             return .terminateNow
         default:                        // Cancel
