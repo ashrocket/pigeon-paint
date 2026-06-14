@@ -3,6 +3,7 @@ import SwiftUI
 // PigeonPaintApp is the SwiftUI App — entry called from main.swift.
 // (Not annotated @main so main.swift can intercept --selftest.)
 struct PigeonPaintApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) var delegate
     @StateObject private var state = AppState()
 
     var body: some Scene {
@@ -11,6 +12,7 @@ struct PigeonPaintApp: App {
                 .environmentObject(state)
                 .frame(minWidth: 780, minHeight: 560)
                 .navigationTitle(state.windowTitle)
+                .onAppear { delegate.state = state }
         }
         .commands {
             // File
