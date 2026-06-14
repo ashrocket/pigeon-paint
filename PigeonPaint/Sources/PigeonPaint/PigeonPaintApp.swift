@@ -15,11 +15,13 @@ struct PigeonPaintApp: App {
                 .onAppear { delegate.state = state }
         }
         .commands {
-            // File
-            CommandGroup(after: .newItem) {
-                Button("Open…")     { state.open() }    .keyboardShortcut("o")
-                Button("Save")      { state.save() }    .keyboardShortcut("s")
-                Button("Save As…")  { state.saveAs() }  .keyboardShortcut("S")
+            // File — replace default New so Cmd+N doesn't open a second window
+            CommandGroup(replacing: .newItem) {
+                Button("New")       { state.newDrawing() } .keyboardShortcut("n")
+                Button("Open…")     { state.open() }       .keyboardShortcut("o")
+                Divider()
+                Button("Save")      { state.save() }       .keyboardShortcut("s")
+                Button("Save As…")  { state.saveAs() }     .keyboardShortcut("S")
                 Divider()
                 Button("Export PNG…") { state.exportPNG() }
                     .keyboardShortcut("e", modifiers: [.command, .shift])

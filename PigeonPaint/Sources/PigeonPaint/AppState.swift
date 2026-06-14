@@ -141,6 +141,29 @@ final class AppState: ObservableObject {
         isDirty = true
     }
 
+    func newDrawing() {
+        if isDirty {
+            let alert = NSAlert()
+            alert.messageText = "Save changes before starting a new drawing?"
+            let saveCount = strokes.count
+            alert.informativeText = "\(saveCount) stroke\(saveCount == 1 ? "" : "s") will be lost."
+            alert.alertStyle = .warning
+            alert.addButton(withTitle: "Save")
+            alert.addButton(withTitle: "Don't Save")
+            alert.addButton(withTitle: "Cancel")
+            switch alert.runModal() {
+            case .alertFirstButtonReturn: save()
+            case .alertSecondButtonReturn: break
+            default: return
+            }
+        }
+        strokes    = []
+        undoGroups = []
+        redoStack  = []
+        currentURL = nil
+        isDirty    = false
+    }
+
     func clearAll() {
         guard !strokes.isEmpty else { return }
         let alert = NSAlert()
