@@ -6,11 +6,14 @@ if CommandLine.arguments.contains("--selftest") {
     exit(0)
 }
 
-if CommandLine.arguments.contains("--export"),
-   let path = CommandLine.arguments.dropFirst(
-       CommandLine.arguments.firstIndex(of: "--export")! + 1
-   ).first
-{
+if CommandLine.arguments.contains("--export") {
+    let args = CommandLine.arguments
+    let idx  = args.firstIndex(of: "--export")!
+    guard idx + 1 < args.count else {
+        fputs("usage: PigeonPaint --export <file.rpaint.json>\n", stderr)
+        exit(1)
+    }
+    let path = args[idx + 1]
     do {
         let url     = URL(fileURLWithPath: path)
         let strokes = try loadStrokes(from: url)

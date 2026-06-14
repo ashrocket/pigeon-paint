@@ -63,7 +63,10 @@ func loadStrokes(from url: URL) throws -> [Stroke] {
         return Stroke(
             color:  PaintColor(rawValue: colorStr) ?? .black,
             mode:   Stroke.Mode(rawValue: modeStr) ?? .thick,
-            points: rawPts.map { ($0[0], $0[1]) }
+            points: rawPts.compactMap { pt in
+                guard pt.count >= 2 else { return nil }
+                return (x: pt[0], y: pt[1])
+            }
         )
     }
 }

@@ -166,11 +166,11 @@ final class AppState: ObservableObject {
         guard panel.runModal() == .OK, let url = panel.url else { return }
         do {
             let loaded = try loadStrokes(from: url)
-            strokes     = loaded
-            undoGroups  = loaded.isEmpty ? [] : [loaded.count]
-            redoStack   = []
-            currentURL  = url
-            isDirty     = false
+            strokes    = loaded
+            undoGroups = []     // opening a file is not undoable
+            redoStack  = []
+            currentURL = url
+            isDirty    = false
         } catch {
             NSAlert(error: error).runModal()
         }

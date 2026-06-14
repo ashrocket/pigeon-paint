@@ -252,6 +252,18 @@ struct DrawingCanvasView: View {
             .onAppear {
                 viewport.size        = geo.size
                 viewport.sensitivity = state.scrollSensitivity
+                // Center and fit canvas to available space on first launch
+                let padding: CGFloat = 24
+                let fitScale = min(
+                    (geo.size.width  - padding * 2) / CANVAS_F,
+                    (geo.size.height - padding * 2) / CANVAS_F,
+                    1.0  // never enlarge past 1:1 on launch
+                )
+                viewport.scale  = max(0.25, fitScale)
+                viewport.offset = CGPoint(
+                    x: (geo.size.width  - CANVAS_F * viewport.scale) / 2,
+                    y: (geo.size.height - CANVAS_F * viewport.scale) / 2
+                )
                 scrollBridge.start(viewport: viewport)
             }
             .onDisappear { scrollBridge.stop() }
