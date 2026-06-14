@@ -184,6 +184,24 @@ final class AppState: ObservableObject {
     // MARK: - File I/O
 
     func open() {
+        if isDirty {
+            let alert = NSAlert()
+            alert.messageText = "Save changes before opening another drawing?"
+            let count = strokes.count
+            alert.informativeText = "\(count) stroke\(count == 1 ? "" : "s") will be lost."
+            alert.alertStyle = .warning
+            alert.addButton(withTitle: "Save")
+            alert.addButton(withTitle: "Don't Save")
+            alert.addButton(withTitle: "Cancel")
+            switch alert.runModal() {
+            case .alertFirstButtonReturn:
+                save()
+                if isDirty { return }  // save was cancelled
+            case .alertSecondButtonReturn: break
+            default: return
+            }
+        }
+
         let panel = NSOpenPanel()
         panel.title = "Open .rpaint.json"
         panel.allowedContentTypes = [.json]
