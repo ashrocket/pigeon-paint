@@ -25,10 +25,12 @@ struct ToolbarView: View {
                                selected: state.strokeMode == .thick || isEraser) {
                         state.strokeMode = .thick
                     }
+                    .help("Thick strokes (14 px)")
                     ModeButton(label: "Thin",
                                selected: state.strokeMode == .thin && !isEraser) {
                         state.strokeMode = .thin
                     }
+                    .help("Thin strokes (5 px)")
                 }
                 .opacity(isEraser ? 0.5 : 1)
                 .padding(.vertical, 6)
@@ -41,6 +43,7 @@ struct ToolbarView: View {
                            selected: state.fillEnabled && fillApplicable) {
                     state.fillEnabled.toggle()
                 }
+                .help("Scribble fill — rect & ellipse only  F")
                 .opacity(fillApplicable ? 1 : 0.35)
                 .padding(.vertical, 6)
 
@@ -119,7 +122,7 @@ private struct ToolButton: View {
             .cornerRadius(6)
         }
         .buttonStyle(.borderless)
-        .help(tool.displayName)
+        .help("\(tool.displayName)  \(tool.shortcutKey)")
     }
 }
 

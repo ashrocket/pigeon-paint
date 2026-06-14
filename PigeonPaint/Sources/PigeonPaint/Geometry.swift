@@ -14,6 +14,12 @@ enum DrawingTool: String, CaseIterable, Sendable {
     case pencil, line, rect, ellipse, eraser
 
     var displayName: String { rawValue.capitalized }
+    var shortcutKey: String {
+        switch self {
+        case .pencil: "P"; case .line: "L"; case .rect: "R"
+        case .ellipse: "O"; case .eraser: "E"
+        }
+    }
     var symbolName: String {
         switch self {
         case .pencil:  "pencil"
