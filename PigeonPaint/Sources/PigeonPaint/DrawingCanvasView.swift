@@ -1,18 +1,71 @@
 import SwiftUI
 import AppKit
+import Observation
+
+// MARK: - Canvas viewport (Observable so mutations from NSEvent bridge trigger redraws)
+
+@Observable
+final class CanvasViewport: @unchecked Sendable {
+    var scale: CGFloat  = 1.0
+    var offset: CGPoint = CGPoint(x: 16, y: 16)
+    var size: CGSize    = .zero
+
+    func applyZoom(factor: CGFloat) {
+        let newScale = max(0.25, min(8.0, scale * factor))
+        let cx = size.width  / 2
+        let cy = size.height / 2
+        let lcx = cx == 0 ? 0 : (cx - offset.x) / scale
+        let lcy = cy == 0 ? 0 : (cy - offset.y) / scale
+        scale  = newScale
+        offset = CGPoint(x: cx - lcx * newScale, y: cy - lcy * newScale)
+    }
+}
+
+// MARK: - Scroll / zoom bridge (NSEvent → MainActor → CanvasViewport)
+
+private final class ScrollBridge: @unchecked Sendable {
+    var viewport: CanvasViewport?
+    private var token: Any?
+
+    func start(viewport: CanvasViewport) {
+        self.viewport = viewport
+        token = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
+            let hasPrecise = event.hasPreciseScrollingDeltas
+            let dx = hasPrecise ? event.scrollingDeltaX : event.deltaX * 7
+            let dy = hasPrecise ? event.scrollingDeltaY : event.deltaY * 7
+            let isZoom = event.modifierFlags.contains(.command)
+            DispatchQueue.main.async { [weak self] in
+                guard let vp = self?.viewport else { return }
+                if isZoom {
+                    vp.applyZoom(factor: dy > 0 ? 0.9 : 1.1)
+                } else {
+                    vp.offset.x += dx
+                    vp.offset.y += dy
+                }
+            }
+            return event
+        }
+    }
+
+    func stop() {
+        if let t = token { NSEvent.removeMonitor(t); token = nil }
+    }
+
+    deinit { stop() }
+}
+
+// MARK: - Drawing canvas view
 
 struct DrawingCanvasView: View {
     @EnvironmentObject private var state: AppState
 
-    // View transform — canvas origin in view-local space
-    @State private var scale: CGFloat  = 1.0
-    @State private var offset: CGPoint = CGPoint(x: 16, y: 16)
-    @State private var viewSize: CGSize = .zero
+    @State private var viewport     = CanvasViewport()
+    @State private var scrollBridge = ScrollBridge()
 
     // Gesture state: what mode is the current drag in?
     @State private var dragMode: DragMode = .idle
     @State private var panAnchorOffset: CGPoint = .zero
-    @State private var panAnchorStart: CGPoint = .zero
+    @State private var panAnchorStart:  CGPoint = .zero
 
     // Magnification anchor (reset to nil when gesture ends)
     @GestureState private var magnifyBase: (scale: CGFloat, offset: CGPoint)? = nil
@@ -23,7 +76,8 @@ struct DrawingCanvasView: View {
     // MARK: - Coordinate helpers
 
     private func viewToCanvas(_ pt: CGPoint) -> CGPoint {
-        CGPoint(x: (pt.x - offset.x) / scale, y: (pt.y - offset.y) / scale)
+        CGPoint(x: (pt.x - viewport.offset.x) / viewport.scale,
+                y: (pt.y - viewport.offset.y) / viewport.scale)
     }
 
     private func clamped(_ pt: CGPoint) -> CGPoint {
@@ -105,7 +159,7 @@ struct DrawingCanvasView: View {
                 case .idle:
                     if NSEvent.modifierFlags.contains(.option) {
                         dragMode = .panning
-                        panAnchorOffset = offset
+                        panAnchorOffset = viewport.offset
                         panAnchorStart  = value.startLocation
                     } else {
                         dragMode = .drawing
@@ -118,7 +172,7 @@ struct DrawingCanvasView: View {
                     state.updateLive(to: clamped(viewToCanvas(value.location)), shift: shift)
 
                 case .panning:
-                    offset = CGPoint(
+                    viewport.offset = CGPoint(
                         x: panAnchorOffset.x + value.location.x - panAnchorStart.x,
                         y: panAnchorOffset.y + value.location.y - panAnchorStart.y
                     )
@@ -134,46 +188,24 @@ struct DrawingCanvasView: View {
     private var magnifyGesture: some Gesture {
         MagnificationGesture()
             .updating($magnifyBase) { _, stored, _ in
-                if stored == nil { stored = (scale, offset) }
+                if stored == nil { stored = (viewport.scale, viewport.offset) }
             }
             .onChanged { value in
                 guard let base = magnifyBase else { return }
                 let newScale = max(0.25, min(8.0, base.scale * value))
-                let cx = viewSize.width  / 2
-                let cy = viewSize.height / 2
-                let lcx = (cx - base.offset.x) / base.scale
-                let lcy = (cy - base.offset.y) / base.scale
-                scale  = newScale
-                offset = CGPoint(x: cx - lcx * newScale, y: cy - lcy * newScale)
+                let cx = viewport.size.width  / 2
+                let cy = viewport.size.height / 2
+                let lcx = base.scale == 0 ? 0 : (cx - base.offset.x) / base.scale
+                let lcy = base.scale == 0 ? 0 : (cy - base.offset.y) / base.scale
+                viewport.scale  = newScale
+                viewport.offset = CGPoint(x: cx - lcx * newScale, y: cy - lcy * newScale)
             }
-    }
-
-    // MARK: - Zoom helpers (also called by keyboard shortcuts)
-
-    func zoomIn()  { applyZoom(factor: 1.25) }
-    func zoomOut() { applyZoom(factor: 0.8)  }
-    func zoomFit() {
-        guard viewSize != .zero else { return }
-        let s = min(viewSize.width - 32, viewSize.height - 32) / cf
-        scale  = max(0.25, min(8.0, s))
-        offset = CGPoint(x: (viewSize.width  - cf * scale) / 2,
-                         y: (viewSize.height - cf * scale) / 2)
-    }
-
-    private func applyZoom(factor: CGFloat) {
-        let newScale = max(0.25, min(8.0, scale * factor))
-        let cx = viewSize.width  / 2
-        let cy = viewSize.height / 2
-        let lcx = (cx - offset.x) / scale
-        let lcy = (cy - offset.y) / scale
-        scale  = newScale
-        offset = CGPoint(x: cx - lcx * newScale, y: cy - lcy * newScale)
     }
 
     // MARK: - Body
 
     var body: some View {
-        // Snapshot value types for the Canvas @Sendable closure
+        // Snapshot value types for the @Sendable Canvas closure
         let strokes       = state.strokes
         let livePoints    = state.livePoints
         let shapeStart    = state.shapeStart
@@ -181,8 +213,8 @@ struct DrawingCanvasView: View {
         let tool          = state.tool
         let drawColor     = tool == .eraser ? PaintColor.white  : state.color
         let drawMode      = tool == .eraser ? Stroke.Mode.thick : state.strokeMode
-        let _scale        = scale
-        let _offset       = offset
+        let _scale        = viewport.scale
+        let _offset       = viewport.offset
 
         GeometryReader { geo in
             Canvas { context, _ in
@@ -212,12 +244,25 @@ struct DrawingCanvasView: View {
             }
             .gesture(combinedDragGesture)
             .gesture(magnifyGesture)
-            .onChange(of: geo.size) { _, newSize in viewSize = newSize }
-            .onAppear { viewSize = geo.size }
+            .onChange(of: geo.size) { _, newSize in viewport.size = newSize }
+            .onAppear {
+                viewport.size = geo.size
+                scrollBridge.start(viewport: viewport)
+            }
+            .onDisappear { scrollBridge.stop() }
             // Keyboard zoom (view must be focusable)
-            .onKeyPress("=") { zoomIn();  return .handled }
-            .onKeyPress("-") { zoomOut(); return .handled }
-            .onKeyPress("0") { zoomFit(); return .handled }
+            .onKeyPress("=") { viewport.applyZoom(factor: 1.25); return .handled }
+            .onKeyPress("+") { viewport.applyZoom(factor: 1.25); return .handled }
+            .onKeyPress("-") { viewport.applyZoom(factor: 0.8);  return .handled }
+            .onKeyPress("0") {
+                let s = min(viewport.size.width - 32, viewport.size.height - 32) / CANVAS_F
+                viewport.scale  = max(0.25, min(8.0, s))
+                viewport.offset = CGPoint(
+                    x: (viewport.size.width  - CANVAS_F * viewport.scale) / 2,
+                    y: (viewport.size.height - CANVAS_F * viewport.scale) / 2
+                )
+                return .handled
+            }
         }
         .focusable()
         .background(Color(nsColor: .underPageBackgroundColor))

@@ -4,76 +4,75 @@ struct ToolbarView: View {
     @EnvironmentObject private var state: AppState
 
     var body: some View {
-        VStack(spacing: 0) {
-            // Tools
-            VStack(spacing: 4) {
-                ForEach(DrawingTool.allCases, id: \.self) { tool in
-                    ToolButton(tool: tool, selected: state.tool == tool) {
-                        state.tool = tool
+        ScrollView(.vertical, showsIndicators: false) {
+            VStack(spacing: 0) {
+                // Tools
+                VStack(spacing: 2) {
+                    ForEach(DrawingTool.allCases, id: \.self) { tool in
+                        ToolButton(tool: tool, selected: state.tool == tool) {
+                            state.tool = tool
+                        }
                     }
                 }
-            }
-            .padding(.vertical, 10)
+                .padding(.vertical, 8)
 
-            Divider()
+                Divider()
 
-            // Stroke mode
-            VStack(spacing: 4) {
-                ModeButton(label: "Thick", selected: state.strokeMode == .thick) {
-                    state.strokeMode = .thick
+                // Stroke mode
+                VStack(spacing: 2) {
+                    ModeButton(label: "Thick", selected: state.strokeMode == .thick) {
+                        state.strokeMode = .thick
+                    }
+                    ModeButton(label: "Thin", selected: state.strokeMode == .thin) {
+                        state.strokeMode = .thin
+                    }
                 }
-                ModeButton(label: "Thin", selected: state.strokeMode == .thin) {
-                    state.strokeMode = .thin
-                }
-            }
-            .padding(.vertical, 8)
+                .padding(.vertical, 6)
 
-            Divider()
+                Divider()
 
-            // Fill toggle
-            VStack(spacing: 4) {
-                ModeButton(label: "Fill", selected: state.fillEnabled) {
+                // Fill toggle
+                ModeButton(label: state.fillEnabled ? "Fill ✓" : "Fill",
+                           selected: state.fillEnabled) {
                     state.fillEnabled.toggle()
                 }
-            }
-            .padding(.vertical, 8)
+                .padding(.vertical, 6)
 
-            Divider()
+                Divider()
 
-            // Palette
-            VStack(spacing: 4) {
-                ForEach(PaintColor.allCases, id: \.self) { c in
-                    ColorSwatch(color: c, selected: state.color == c) {
-                        state.color = c
+                // Palette
+                VStack(spacing: 3) {
+                    ForEach(PaintColor.allCases, id: \.self) { c in
+                        ColorSwatch(color: c, selected: state.color == c) {
+                            state.color = c
+                        }
                     }
                 }
-            }
-            .padding(.vertical, 10)
+                .padding(.vertical, 8)
 
-            Spacer()
+                Divider()
 
-            Divider()
+                // Undo / Redo
+                HStack(spacing: 6) {
+                    Button(action: { state.undo() }) {
+                        Image(systemName: "arrow.uturn.backward")
+                            .font(.system(size: 12))
+                    }
+                    .disabled(!state.canUndo)
+                    .help("Undo  ⌘Z")
 
-            // Undo / Redo
-            HStack(spacing: 4) {
-                Button(action: { state.undo() }) {
-                    Image(systemName: "arrow.uturn.backward")
-                        .font(.system(size: 13))
+                    Button(action: { state.redo() }) {
+                        Image(systemName: "arrow.uturn.forward")
+                            .font(.system(size: 12))
+                    }
+                    .disabled(!state.canRedo)
+                    .help("Redo  ⌘⇧Z")
                 }
-                .disabled(!state.canUndo)
-                .help("Undo  ⌘Z")
-
-                Button(action: { state.redo() }) {
-                    Image(systemName: "arrow.uturn.forward")
-                        .font(.system(size: 13))
-                }
-                .disabled(!state.canRedo)
-                .help("Redo  ⌘⇧Z")
+                .buttonStyle(.borderless)
+                .padding(.vertical, 6)
             }
-            .buttonStyle(.borderless)
-            .padding(.vertical, 8)
         }
-        .frame(width: 80)
+        .frame(width: 76)
     }
 }
 
@@ -88,11 +87,11 @@ private struct ToolButton: View {
         Button(action: action) {
             VStack(spacing: 2) {
                 Image(systemName: tool.symbolName)
-                    .font(.system(size: 16))
+                    .font(.system(size: 14))
                 Text(tool.displayName)
-                    .font(.system(size: 9))
+                    .font(.system(size: 8))
             }
-            .frame(width: 60, height: 44)
+            .frame(width: 56, height: 36)
             .background(selected ? Color.accentColor.opacity(0.2) : Color.clear)
             .cornerRadius(6)
         }
@@ -109,8 +108,8 @@ private struct ModeButton: View {
     var body: some View {
         Button(action: action) {
             Text(label)
-                .font(.system(size: 11, weight: selected ? .semibold : .regular))
-                .frame(width: 60, height: 24)
+                .font(.system(size: 10, weight: selected ? .semibold : .regular))
+                .frame(width: 56, height: 22)
                 .background(selected ? Color.accentColor.opacity(0.2) : Color.clear)
                 .cornerRadius(4)
         }
@@ -127,13 +126,12 @@ private struct ColorSwatch: View {
         Button(action: action) {
             RoundedRectangle(cornerRadius: 4)
                 .fill(Color(nsColor: color.nsColor))
-                .frame(width: 28, height: 28)
+                .frame(width: 24, height: 24)
                 .overlay(
                     RoundedRectangle(cornerRadius: 4)
                         .strokeBorder(selected ? Color.primary : Color.clear, lineWidth: 2)
                 )
                 .overlay(
-                    // Visible border for white swatch
                     color == .white ?
                     AnyView(RoundedRectangle(cornerRadius: 4)
                         .strokeBorder(Color.gray.opacity(0.4), lineWidth: 0.5)) :

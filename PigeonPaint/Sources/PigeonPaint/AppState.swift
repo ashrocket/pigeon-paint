@@ -76,11 +76,13 @@ final class AppState: ObservableObject {
 
         case .line:
             guard let s = shapeStart, let e = shapeCurrent else { return }
+            guard hypot(e.x - s.x, e.y - s.y) >= 2 else { return }  // skip click-in-place
             newStrokes.append(Stroke(color: c, mode: m,
                                      points: [normalize(s), normalize(e)]))
 
         case .rect:
             guard let s = shapeStart, let e = shapeCurrent else { return }
+            guard abs(e.x - s.x) >= 2 && abs(e.y - s.y) >= 2 else { return }  // skip degenerate
             let outline = [s, CGPoint(x: e.x, y: s.y), e,
                            CGPoint(x: s.x, y: e.y), s]
             newStrokes.append(Stroke(color: c, mode: m,
@@ -95,6 +97,7 @@ final class AppState: ObservableObject {
 
         case .ellipse:
             guard let s = shapeStart, let e = shapeCurrent else { return }
+            guard abs(e.x - s.x) >= 2 && abs(e.y - s.y) >= 2 else { return }  // skip degenerate
             let pts = ellipsePoints(x0: s.x, y0: s.y, x1: e.x, y1: e.y)
             newStrokes.append(Stroke(color: c, mode: m,
                                      points: pts.map { normalize($0) }))
@@ -135,10 +138,18 @@ final class AppState: ObservableObject {
     }
 
     func clearAll() {
-        strokes     = []
-        undoGroups  = []
-        redoStack   = []
-        isDirty     = true
+        guard !strokes.isEmpty else { return }
+        let alert = NSAlert()
+        alert.messageText = "Clear Canvas"
+        alert.informativeText = "Remove all \(strokes.count) stroke\(strokes.count == 1 ? "" : "s")? This cannot be undone."
+        alert.addButton(withTitle: "Clear")
+        alert.addButton(withTitle: "Cancel")
+        alert.alertStyle = .warning
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        strokes    = []
+        undoGroups = []
+        redoStack  = []
+        isDirty    = true
     }
 
     // MARK: - File I/O
@@ -185,8 +196,9 @@ final class AppState: ObservableObject {
 
     func exportPNG() {
         let panel = NSSavePanel()
-        panel.nameFieldStringValue = (currentURL?.deletingPathExtension()
-            .lastPathComponent ?? "art") + ".png"
+        var base = currentURL?.deletingPathExtension()
+        if base?.pathExtension.lowercased() == "rpaint" { base = base?.deletingPathExtension() }
+        panel.nameFieldStringValue = (base?.lastPathComponent ?? "art") + ".png"
         panel.allowedContentTypes = [.png]
         guard panel.runModal() == .OK, let url = panel.url else { return }
         do {
