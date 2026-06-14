@@ -6,9 +6,10 @@ import Observation
 
 @Observable
 final class CanvasViewport: @unchecked Sendable {
-    var scale: CGFloat  = 1.0
-    var offset: CGPoint = CGPoint(x: 16, y: 16)
-    var size: CGSize    = .zero
+    var scale: CGFloat       = 1.0
+    var offset: CGPoint      = CGPoint(x: 16, y: 16)
+    var size: CGSize         = .zero
+    var sensitivity: Double  = 1.0  // scroll pan + zoom speed multiplier
 
     func applyZoom(factor: CGFloat) {
         let newScale = max(0.25, min(8.0, scale * factor))
@@ -36,11 +37,13 @@ private final class ScrollBridge: @unchecked Sendable {
             let isZoom = event.modifierFlags.contains(.command)
             DispatchQueue.main.async { [weak self] in
                 guard let vp = self?.viewport else { return }
+                let s = CGFloat(vp.sensitivity)
                 if isZoom {
-                    vp.applyZoom(factor: dy > 0 ? 0.9 : 1.1)
+                    let zoomFactor: CGFloat = dy > 0 ? 1 / (1 + 0.1 * s) : (1 + 0.1 * s)
+                    vp.applyZoom(factor: zoomFactor)
                 } else {
-                    vp.offset.x += dx
-                    vp.offset.y += dy
+                    vp.offset.x += dx * s
+                    vp.offset.y += dy * s
                 }
             }
             return event
@@ -244,9 +247,11 @@ struct DrawingCanvasView: View {
             }
             .gesture(combinedDragGesture)
             .gesture(magnifyGesture)
-            .onChange(of: geo.size) { _, newSize in viewport.size = newSize }
+            .onChange(of: geo.size)                  { _, v in viewport.size = v }
+            .onChange(of: state.scrollSensitivity)   { _, v in viewport.sensitivity = v }
             .onAppear {
-                viewport.size = geo.size
+                viewport.size        = geo.size
+                viewport.sensitivity = state.scrollSensitivity
                 scrollBridge.start(viewport: viewport)
             }
             .onDisappear { scrollBridge.stop() }

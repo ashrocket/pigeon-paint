@@ -18,6 +18,10 @@ final class AppState: ObservableObject {
     @Published var strokeMode: Stroke.Mode = .thick
     @Published var fillEnabled: Bool = false
 
+    // MARK: - Canvas navigation sensitivity (scroll pan + zoom speed)
+    // 0.25 = sluggish, 1.0 = default, 4.0 = zippy
+    @Published var scrollSensitivity: Double = 1.0
+
     // MARK: - Live drawing (updated during drag gesture)
 
     @Published var livePoints: [CGPoint] = []   // pencil / eraser in-progress

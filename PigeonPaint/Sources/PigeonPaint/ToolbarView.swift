@@ -70,6 +70,22 @@ struct ToolbarView: View {
                 }
                 .buttonStyle(.borderless)
                 .padding(.vertical, 6)
+
+                Divider()
+
+                // Scroll / zoom sensitivity
+                VStack(spacing: 3) {
+                    Text("Speed")
+                        .font(.system(size: 9))
+                        .foregroundStyle(.secondary)
+                    Slider(value: $state.scrollSensitivity, in: 0.25...4.0)
+                        .frame(width: 56)
+                        .help("Scroll & zoom sensitivity  (0.25× – 4×)")
+                    Text(String(format: "%.2g×", state.scrollSensitivity))
+                        .font(.system(size: 9, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                }
+                .padding(.vertical, 6)
             }
         }
         .frame(width: 76)
