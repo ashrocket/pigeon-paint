@@ -152,7 +152,9 @@ final class AppState: ObservableObject {
             alert.addButton(withTitle: "Don't Save")
             alert.addButton(withTitle: "Cancel")
             switch alert.runModal() {
-            case .alertFirstButtonReturn: save()
+            case .alertFirstButtonReturn:
+                save()
+                if isDirty { return }  // save was cancelled (e.g. Save As dismissed)
             case .alertSecondButtonReturn: break
             default: return
             }
