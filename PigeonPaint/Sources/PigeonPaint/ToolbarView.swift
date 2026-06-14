@@ -18,15 +18,19 @@ struct ToolbarView: View {
 
                 Divider()
 
-                // Stroke mode
+                // Stroke mode — eraser forces thick
+                let isEraser = state.tool == .eraser
                 VStack(spacing: 2) {
-                    ModeButton(label: "Thick", selected: state.strokeMode == .thick) {
+                    ModeButton(label: "Thick",
+                               selected: state.strokeMode == .thick || isEraser) {
                         state.strokeMode = .thick
                     }
-                    ModeButton(label: "Thin", selected: state.strokeMode == .thin) {
+                    ModeButton(label: "Thin",
+                               selected: state.strokeMode == .thin && !isEraser) {
                         state.strokeMode = .thin
                     }
                 }
+                .opacity(isEraser ? 0.5 : 1)
                 .padding(.vertical, 6)
 
                 Divider()
@@ -42,14 +46,15 @@ struct ToolbarView: View {
 
                 Divider()
 
-                // Palette
+                // Palette — eraser ignores color
                 VStack(spacing: 3) {
                     ForEach(PaintColor.allCases, id: \.self) { c in
-                        ColorSwatch(color: c, selected: state.color == c) {
+                        ColorSwatch(color: c, selected: state.color == c && !isEraser) {
                             state.color = c
                         }
                     }
                 }
+                .opacity(isEraser ? 0.35 : 1)
                 .padding(.vertical, 8)
 
                 Divider()
