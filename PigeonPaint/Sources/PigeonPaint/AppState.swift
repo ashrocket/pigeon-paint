@@ -32,6 +32,13 @@ final class AppState: ObservableObject {
 
     @Published var currentURL: URL? = nil
     @Published var isDirty: Bool = false
+    private var savedStrokeIDs: [UUID] = []
+
+    // Recompute isDirty by comparing current stroke IDs to the last-saved snapshot.
+    // Means undo-to-saved-state correctly clears the dirty indicator.
+    private func refreshDirty() {
+        isDirty = strokes.map(\.id) != savedStrokeIDs
+    }
 
     var windowTitle: String {
         let name = currentURL?.lastPathComponent ?? "Untitled.rpaint.json"
@@ -118,7 +125,7 @@ final class AppState: ObservableObject {
         if !redoStack.isEmpty { redoStack = [] }
         strokes.append(contentsOf: newStrokes)
         undoGroups.append(newStrokes.count)
-        isDirty = true
+        refreshDirty()
     }
 
     // MARK: - Undo / Redo
@@ -131,14 +138,14 @@ final class AppState: ObservableObject {
         let removed = Array(strokes.suffix(count))
         strokes.removeLast(count)
         redoStack.append(removed)
-        isDirty = true
+        refreshDirty()
     }
 
     func redo() {
         guard let group = redoStack.popLast() else { return }
         strokes.append(contentsOf: group)
         undoGroups.append(group.count)
-        isDirty = true
+        refreshDirty()
     }
 
     func newDrawing() {
@@ -159,11 +166,12 @@ final class AppState: ObservableObject {
             default: return
             }
         }
-        strokes    = []
-        undoGroups = []
-        redoStack  = []
-        currentURL = nil
-        isDirty    = false
+        strokes        = []
+        undoGroups     = []
+        redoStack      = []
+        currentURL     = nil
+        savedStrokeIDs = []
+        isDirty        = false
     }
 
     func clearAll() {
@@ -178,7 +186,7 @@ final class AppState: ObservableObject {
         strokes    = []
         undoGroups = []
         redoStack  = []
-        isDirty    = true
+        refreshDirty()
     }
 
     // MARK: - File I/O
@@ -209,11 +217,12 @@ final class AppState: ObservableObject {
         guard panel.runModal() == .OK, let url = panel.url else { return }
         do {
             let loaded = try loadStrokes(from: url)
-            strokes    = loaded
-            undoGroups = []     // opening a file is not undoable
-            redoStack  = []
-            currentURL = url
-            isDirty    = false
+            strokes        = loaded
+            undoGroups     = []     // opening a file is not undoable
+            redoStack      = []
+            currentURL     = url
+            savedStrokeIDs = strokes.map(\.id)
+            isDirty        = false
             NSDocumentController.shared.noteNewRecentDocumentURL(url)
         } catch {
             NSAlert(error: error).runModal()
@@ -235,8 +244,9 @@ final class AppState: ObservableObject {
     private func saveTo(_ url: URL) {
         do {
             try saveStrokes(strokes, to: url)
-            currentURL = url
-            isDirty    = false
+            currentURL     = url
+            savedStrokeIDs = strokes.map(\.id)
+            isDirty        = false
             NSDocumentController.shared.noteNewRecentDocumentURL(url)
         } catch {
             NSAlert(error: error).runModal()
