@@ -1,7 +1,7 @@
 cask "roostdraw" do
   version "1.0.0"
   # shasum -a 256 dist/RoostDraw-<version>.dmg  (of the NOTARIZED dmg uploaded to the release)
-  sha256 "REPLACE_WITH_NOTARIZED_DMG_SHA256"
+  sha256 "31b5b7281b2dcb185ce74af62cf9930dc351fe0f296fa2dc2439fbfe611bb161"
 
   url "https://github.com/ashrocket/roost-draw/releases/download/v#{version}/RoostDraw-#{version}.dmg"
   name "RoostDraw"

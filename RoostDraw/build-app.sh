@@ -10,7 +10,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 APP="dist/RoostDraw.app"
-VERSION="${VERSION:-1.0}"
+VERSION="${VERSION:-1.0.0}"
 
 echo "→ swift build -c release"
 swift build -c release

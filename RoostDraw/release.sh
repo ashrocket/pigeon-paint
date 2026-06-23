@@ -16,28 +16,33 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 APP="dist/RoostDraw.app"
-VERSION="${VERSION:-1.0}"
+VERSION="${VERSION:-1.0.0}"
 [ -d "$APP" ] || { echo "build first: ./build-app.sh"; exit 1; }
 
+DMG="dist/RoostDraw-$VERSION.dmg"
+ZIP="dist/RoostDraw-$VERSION-mac.zip"
+
+# Build the dmg from the signed app FIRST, then notarize the dmg itself — one
+# submission covers the .app inside it, and the ticket can be stapled to both.
+echo "→ building $DMG"
+rm -f "$DMG"
+hdiutil create -volname "RoostDraw" -srcfolder "$APP" -ov -format UDZO "$DMG" >/dev/null
+
 if [ -n "${NOTARY_PROFILE:-}" ]; then
-  echo "→ notarizing via keychain profile '$NOTARY_PROFILE'"
-  ditto -c -k --keepParent "$APP" "dist/RoostDraw-notary.zip"
-  xcrun notarytool submit "dist/RoostDraw-notary.zip" --keychain-profile "$NOTARY_PROFILE" --wait
+  echo "→ notarizing $DMG via keychain profile '$NOTARY_PROFILE' (covers the app inside)"
+  xcrun notarytool submit "$DMG" --keychain-profile "$NOTARY_PROFILE" --wait
+  echo "→ stapling the ticket onto the dmg and the app"
+  xcrun stapler staple "$DMG"
+  xcrun stapler validate "$DMG"
   xcrun stapler staple "$APP"
   xcrun stapler validate "$APP"
-  rm -f "dist/RoostDraw-notary.zip"
 else
   echo "→ skipping notarization (ad-hoc). Set NOTARY_PROFILE=… after a Developer ID build to notarize."
 fi
 
-echo "→ building dist/RoostDraw-$VERSION.dmg"
-rm -f "dist/RoostDraw-$VERSION.dmg"
-hdiutil create -volname "RoostDraw" -srcfolder "$APP" -ov -format UDZO "dist/RoostDraw-$VERSION.dmg" >/dev/null
-[ -n "${NOTARY_PROFILE:-}" ] && xcrun stapler staple "dist/RoostDraw-$VERSION.dmg" || true
-
-echo "→ building dist/RoostDraw-$VERSION-mac.zip"
-rm -f "dist/RoostDraw-$VERSION-mac.zip"
-ditto -c -k --keepParent "$APP" "dist/RoostDraw-$VERSION-mac.zip"
+echo "→ building $ZIP"
+rm -f "$ZIP"
+ditto -c -k --keepParent "$APP" "$ZIP"
 
 echo "✓ artifacts:"
 ls -1 dist/*.dmg dist/*-mac.zip 2>/dev/null | sed 's/^/    /'
