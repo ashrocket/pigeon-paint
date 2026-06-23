@@ -107,3 +107,13 @@ func applyConstraint(start: CGPoint, end: CGPoint, tool: DrawingTool) -> CGPoint
 func normalize(_ pt: CGPoint) -> (x: Double, y: Double) {
     (x: Double(pt.x / CANVAS_F), y: Double(pt.y / CANVAS_F))
 }
+
+// MARK: - Etch pen helpers (mirror the web tool's normalized math)
+
+enum EtchDirection { case up, down, left, right }
+
+/// Clamp a normalized coordinate to 0…1.
+func clamp01(_ x: Double) -> Double { max(0, min(1, x)) }
+
+/// Round a normalized coordinate to 4 decimals (matches the .rpaint.json writer).
+func round4(_ x: Double) -> Double { (x * 10000).rounded() / 10000 }

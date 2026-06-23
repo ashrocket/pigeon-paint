@@ -71,16 +71,29 @@ func loadStrokes(from url: URL) throws -> [Stroke] {
     }
 }
 
-func saveStrokes(_ strokes: [Stroke], to url: URL) throws {
+func saveStrokes(_ strokes: [Stroke], title: String = "", to url: URL) throws {
     let raw: [[Any]] = strokes.map { s in
         [s.color.rawValue, s.mode.rawValue, s.points.map { [$0.x, $0.y] }]
     }
-    let root: [String: Any] = ["version": 1, "strokes": raw]
+    var root: [String: Any] = ["version": 1, "strokes": raw]
+    let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+    if !trimmed.isEmpty { root["title"] = trimmed }   // additive; sim.py loaders only require `strokes`
     let data = try JSONSerialization.data(
         withJSONObject: root,
         options: [.prettyPrinted, .sortedKeys]
     )
     try data.write(to: url)
+}
+
+/// Read just the `title` field (if any) from a .rpaint.json file.
+func loadTitle(from url: URL) -> String? {
+    guard
+        let data = try? Data(contentsOf: url),
+        let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+    else { return nil }
+    if let t = root["title"] as? String { return t }
+    if let d = root["drawing"] as? [String: Any], let t = d["title"] as? String { return t }
+    return nil
 }
 
 // MARK: - NSColor hex helper

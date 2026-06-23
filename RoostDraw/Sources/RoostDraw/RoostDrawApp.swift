@@ -1,8 +1,8 @@
 import SwiftUI
 
-// PigeonPaintApp is the SwiftUI App — entry called from main.swift.
+// RoostDrawApp is the SwiftUI App — entry called from main.swift.
 // (Not annotated @main so main.swift can intercept --selftest.)
-struct PigeonPaintApp: App {
+struct RoostDrawApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var delegate
     @StateObject private var state = AppState()
 
@@ -46,7 +46,7 @@ private struct DocumentWindowContent: View {
     var body: some View {
         let base = ContentView()
             .environmentObject(state)
-            .frame(minWidth: 780, minHeight: 560)
+            .frame(minWidth: 1060, minHeight: 620)
             .navigationTitle(state.windowTitle)
             .onAppear { delegate.state = state }
         if let url = state.currentURL {
@@ -57,7 +57,7 @@ private struct DocumentWindowContent: View {
     }
 }
 
-// MARK: - Root layout
+// MARK: - Root layout — left toolbar | center (title + canvas) | right inspector (mirrors the web)
 
 struct ContentView: View {
     @EnvironmentObject private var state: AppState
@@ -65,13 +65,51 @@ struct ContentView: View {
     var body: some View {
         HStack(spacing: 0) {
             ToolbarView()
-                .background(Color(nsColor: .windowBackgroundColor))
-
             Divider()
-
-            DrawingCanvasView()
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            VStack(spacing: 0) {
+                CenterTitleBar()
+                Divider()
+                DrawingCanvasView()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            Divider()
+            InspectorView()
         }
-        .ignoresSafeArea()
+        .background(Theme.bg)
+        .ignoresSafeArea(edges: .bottom)
+        .preferredColorScheme(.light)   // web tool is always light; keeps text dark on the light panels
+    }
+}
+
+// MARK: - Center title bar (editable drawing title, above the canvas)
+
+private struct CenterTitleBar: View {
+    @EnvironmentObject private var state: AppState
+
+    var body: some View {
+        HStack(spacing: 10) {
+            TextField("Drawing title", text: $state.title)
+                .textFieldStyle(.plain)
+                .font(.system(size: 13))
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(Theme.panel)
+                .overlay(RoundedRectangle(cornerRadius: 6).stroke(Theme.line, lineWidth: 1))
+            Spacer()
+            if state.isDirty {
+                Text("unsaved").font(.system(size: 10)).foregroundStyle(Theme.muted)
+            }
+            HStack(spacing: 4) {
+                Button("−") { state.viewport.applyZoom(factor: 0.8) }
+                Button("\(Int((state.viewport.scale * 100).rounded()))%") { state.viewport.resetZoom() }
+                    .frame(minWidth: 48)
+                Button("+") { state.viewport.applyZoom(factor: 1.25) }
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(Theme.panel)
     }
 }

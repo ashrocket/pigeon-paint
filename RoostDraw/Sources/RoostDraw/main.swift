@@ -10,7 +10,7 @@ if CommandLine.arguments.contains("--export") {
     let args = CommandLine.arguments
     let idx  = args.firstIndex(of: "--export")!
     guard idx + 1 < args.count else {
-        fputs("usage: PigeonPaint --export <file.rpaint.json>\n", stderr)
+        fputs("usage: RoostDraw --export <file.rpaint.json>\n", stderr)
         exit(1)
     }
     let path = args[idx + 1]
@@ -31,4 +31,4 @@ if CommandLine.arguments.contains("--export") {
 }
 
 // Normal GUI launch
-PigeonPaintApp.main()
+RoostDrawApp.main()

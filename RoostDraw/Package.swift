@@ -2,12 +2,12 @@
 import PackageDescription
 
 let package = Package(
-    name: "PigeonPaint",
+    name: "RoostDraw",
     platforms: [.macOS(.v15)],
     targets: [
         .executableTarget(
-            name: "PigeonPaint",
-            path: "Sources/PigeonPaint"
+            name: "RoostDraw",
+            path: "Sources/RoostDraw"
         )
     ]
 )

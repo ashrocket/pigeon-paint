@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import CoreImage
 import UniformTypeIdentifiers
 
 @MainActor
@@ -17,10 +18,75 @@ final class AppState: ObservableObject {
     @Published var color: PaintColor = .black
     @Published var strokeMode: Stroke.Mode = .thick
     @Published var fillEnabled: Bool = false
+    @Published var showGrid: Bool = false
+
+    // MARK: - Drawing title (feeds window title, save filename, and rpaint `title`)
+
+    @Published var title: String = "Untitled Roost scratchpad drawing"
+
+    // MARK: - Etch pen (normalized head + pen state; mirrors the web tool)
+
+    @Published var etchU: Double = 0.5
+    @Published var etchV: Double = 0.5
+    @Published var etchPen: Bool = false
+    @Published var etchStep: Double = 0.018
+    private var etchActiveIndex: Int? = nil
 
     // MARK: - Canvas navigation sensitivity (scroll pan + zoom speed)
     // 0.25 = sluggish, 1.0 = default, 4.0 = zippy
     @Published var scrollSensitivity: Double = 1.0
+
+    // MARK: - Canvas viewport (shared so the title-bar zoom controls can drive it)
+    let viewport = CanvasViewport()
+
+    // MARK: - Trace reference image (transient guide — never a stroke, never serialized)
+
+    @Published var traceVisible: Bool = true
+    @Published var traceOpacity: Double = 0.35
+    @Published var traceGrayscale: Bool = false
+    @Published var traceInvert: Bool = false
+    @Published private(set) var traceImage: NSImage? = nil
+    @Published private(set) var traceRender: CGImage? = nil   // gray/invert-processed, cached
+
+    func loadTraceImagePanel() {
+        let panel = NSOpenPanel()
+        panel.title = "Choose a reference image to trace"
+        panel.allowedContentTypes = [.png, .jpeg, .tiff, .heic, .image]
+        panel.canChooseDirectories = false
+        guard panel.runModal() == .OK, let url = panel.url, let img = NSImage(contentsOf: url) else { return }
+        setTraceImage(img)
+    }
+
+    func setTraceImage(_ img: NSImage?) {
+        traceImage = img
+        if img != nil { traceVisible = true }
+        rebuildTraceRender()
+    }
+
+    func clearTrace() {
+        traceImage = nil
+        traceRender = nil
+    }
+
+    func toggleTraceGrayscale() { traceGrayscale.toggle(); rebuildTraceRender() }
+    func toggleTraceInvert()    { traceInvert.toggle();    rebuildTraceRender() }
+
+    func adjustTraceOpacity(_ delta: Double) {
+        traceOpacity = max(0, min(1, traceOpacity + delta))
+    }
+
+    private func rebuildTraceRender() {
+        guard let img = traceImage,
+              let cg = img.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
+            traceRender = nil; return
+        }
+        guard traceGrayscale || traceInvert else { traceRender = cg; return }
+        var ci = CIImage(cgImage: cg)
+        if traceGrayscale { ci = ci.applyingFilter("CIColorControls", parameters: ["inputSaturation": 0]) }
+        if traceInvert    { ci = ci.applyingFilter("CIColorInvert", parameters: [:]) }
+        let context = CIContext(options: nil)
+        traceRender = context.createCGImage(ci, from: ci.extent) ?? cg
+    }
 
     // MARK: - Live drawing (updated during drag gesture)
 
@@ -41,9 +107,20 @@ final class AppState: ObservableObject {
     }
 
     var windowTitle: String {
-        let name = currentURL?.lastPathComponent ?? "Untitled.rpaint.json"
-        return isDirty ? "• \(name)" : name
+        let base: String
+        if let url = currentURL {
+            base = url.lastPathComponent
+        } else {
+            let t = title.trimmingCharacters(in: .whitespacesAndNewlines)
+            base = t.isEmpty ? "Untitled.rpaint.json" : t
+        }
+        return isDirty ? "• \(base)" : base
     }
+
+    // MARK: - Live stats
+
+    var strokeCount: Int { strokes.count }
+    var pointCount:  Int { strokes.reduce(0) { $0 + $1.points.count } }
 
     // MARK: - Live drawing lifecycle
 
@@ -148,6 +225,80 @@ final class AppState: ObservableObject {
         refreshDirty()
     }
 
+    // MARK: - Etch pen (Etch-A-Sketch–style: move a normalized head; pen-down lays a continuous stroke)
+
+    func toggleEtchPen() { setEtchPen(!etchPen) }
+
+    func setEtchPen(_ on: Bool) {
+        guard on != etchPen else { return }
+        etchPen = on
+        if on { beginEtchStroke() } else { finalizeEtchStroke() }
+    }
+
+    private func beginEtchStroke() {
+        guard etchActiveIndex == nil else { return }
+        if !redoStack.isEmpty { redoStack = [] }
+        strokes.append(Stroke(color: color, mode: strokeMode,
+                              points: [(x: round4(etchU), y: round4(etchV))]))
+        etchActiveIndex = strokes.count - 1
+        refreshDirty()
+    }
+
+    private func finalizeEtchStroke() {
+        guard let idx = etchActiveIndex else { return }
+        etchActiveIndex = nil
+        guard idx < strokes.count else { return }
+        if strokes[idx].points.count == 1 {            // lone dot → add a 2nd point so it replays
+            let p0 = strokes[idx].points[0]
+            strokes[idx].points.append((x: round4(clamp01(p0.x + 0.001)), y: p0.y))
+        }
+        undoGroups.append(1)
+        refreshDirty()
+    }
+
+    /// Move the etch head to a normalized point; if the pen is down, extend the active stroke.
+    func moveEtchTo(u: Double, v: Double) {
+        etchU = round4(clamp01(u))
+        etchV = round4(clamp01(v))
+        guard etchPen else { return }
+        beginEtchStroke()
+        guard let idx = etchActiveIndex, idx < strokes.count else { return }
+        let pt = (x: etchU, y: etchV)
+        if let last = strokes[idx].points.last,
+           abs(last.x - pt.x) + abs(last.y - pt.y) > 0.0001 {
+            strokes[idx].points.append(pt)
+            refreshDirty()
+        }
+    }
+
+    func moveEtch(_ dir: EtchDirection, multiplier: Double = 1) {
+        let step = etchStep * multiplier
+        switch dir {
+        case .up:    moveEtchTo(u: etchU,        v: etchV - step)
+        case .down:  moveEtchTo(u: etchU,        v: etchV + step)
+        case .left:  moveEtchTo(u: etchU - step, v: etchV)
+        case .right: moveEtchTo(u: etchU + step, v: etchV)
+        }
+    }
+
+    func centerEtch() { moveEtchTo(u: 0.5, v: 0.5) }
+
+    /// Shake-to-clear (Etch-A-Sketch metaphor) — confirms first, like Clear.
+    func shake() {
+        if strokes.isEmpty { etchU = 0.5; etchV = 0.5; etchActiveIndex = nil; return }
+        let alert = NSAlert()
+        alert.messageText = "Shake to clear?"
+        alert.informativeText = "Erase all \(strokes.count) stroke\(strokes.count == 1 ? "" : "s")?"
+        alert.alertStyle = .warning
+        alert.addButton(withTitle: "Shake")
+        alert.addButton(withTitle: "Cancel")
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        strokes = []; undoGroups = []; redoStack = []
+        etchActiveIndex = nil
+        etchU = 0.5; etchV = 0.5
+        refreshDirty()
+    }
+
     func newDrawing() {
         if isDirty {
             let alert = NSAlert()
@@ -172,6 +323,9 @@ final class AppState: ObservableObject {
         currentURL     = nil
         savedStrokeIDs = []
         isDirty        = false
+        etchActiveIndex = nil
+        etchPen        = false
+        etchU = 0.5; etchV = 0.5
     }
 
     func clearAll() {
@@ -223,6 +377,7 @@ final class AppState: ObservableObject {
             currentURL     = url
             savedStrokeIDs = strokes.map(\.id)
             isDirty        = false
+            if let t = loadTitle(from: url) { title = t }
             NSDocumentController.shared.noteNewRecentDocumentURL(url)
         } catch {
             NSAlert(error: error).runModal()
@@ -235,15 +390,25 @@ final class AppState: ObservableObject {
 
     func saveAs() {
         let panel = NSSavePanel()
-        panel.nameFieldStringValue = currentURL?.lastPathComponent ?? "art.rpaint.json"
+        panel.nameFieldStringValue = currentURL?.lastPathComponent ?? (suggestedFileName() + ".rpaint.json")
         panel.allowedContentTypes = [.json]
         guard panel.runModal() == .OK, let url = panel.url else { return }
         saveTo(url)
     }
 
+    /// A filesystem-safe filename derived from the drawing title.
+    private func suggestedFileName() -> String {
+        let t = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let base = t.isEmpty ? "art" : t
+        let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: " -_"))
+        let cleaned = String(base.unicodeScalars.filter { allowed.contains($0) })
+                        .replacingOccurrences(of: " ", with: "_")
+        return cleaned.isEmpty ? "art" : cleaned
+    }
+
     private func saveTo(_ url: URL) {
         do {
-            try saveStrokes(strokes, to: url)
+            try saveStrokes(strokes, title: title, to: url)
             currentURL     = url
             savedStrokeIDs = strokes.map(\.id)
             isDirty        = false
@@ -263,6 +428,21 @@ final class AppState: ObservableObject {
         do {
             let data = renderToPNG(strokes: strokes, size: CANVAS_SIZE)
             try data.write(to: url)
+        } catch {
+            NSAlert(error: error).runModal()
+        }
+    }
+
+    /// Save the execution manual as Markdown — mirrors the web tool's "Manual" button.
+    /// (The reference trace image is excluded automatically; only `strokes` are used.)
+    func saveManual() {
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = suggestedFileName() + ".scratchpad-manual.md"
+        if let md = UTType(filenameExtension: "md") { panel.allowedContentTypes = [md] }
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            try executionManualMarkdown(strokes: strokes, title: title)
+                .write(to: url, atomically: true, encoding: .utf8)
         } catch {
             NSAlert(error: error).runModal()
         }

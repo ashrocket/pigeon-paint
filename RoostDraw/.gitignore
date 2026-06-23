@@ -3,3 +3,4 @@
 *.png
 *.xcuserdata
 .DS_Store
+dist/
