@@ -1,0 +1,28 @@
+{
+  "name": "roostdraw",
+  "version": "1.0.0",
+  "description": "MacPaint-style editor for the Roost scratchpad — macOS app installer/launcher",
+  "bin": {
+    "roostdraw": "bin/roostdraw.js"
+  },
+  "os": [
+    "darwin"
+  ],
+  "cpu": [
+    "arm64",
+    "x64"
+  ],
+  "scripts": {
+    "postinstall": "node scripts/fetch.js"
+  },
+  "files": [
+    "bin/",
+    "scripts/"
+  ],
+  "license": "MIT",
+  "homepage": "https://github.com/ashrocket/roost-draw",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ashrocket/roost-draw.git"
+  }
+}
